@@ -18,7 +18,17 @@ class ApprovalService(BaseModuleService):
     NEGATIVE_ACTIONS = ["撤回记录"]
 
     def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
-        """审批通过后自动创建签章记录。"""
+        """审批动作分派：受理引用包做核对；审批通过后自动创建签章记录。"""
+        if action == "受理":
+            # 受理核对由可引用候选集编排器完成（核对引用包/已核引文/用途/收件人/更正状态）。
+            from app.services.citation import citation_orchestrator
+
+            report = citation_orchestrator.intake_approval(entry_id)
+            entry = store.find(self.MODULE, entry_id)
+            if report.get("can_accept"):
+                return entry, f"审批已受理：{report['summary']}"
+            return entry, f"审批不予受理：{report['summary']}"
+
         with store.edit(self.MODULE):
             entry, msg = super()._run_action(entry_id, action)
         # 在 edit 上下文外创建跨模块记录

@@ -5,14 +5,16 @@
 """
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.routers import ROUTERS
+from app.services.citation import CaseDetailUnavailable, CitationError
 from app.store import store
 
-app = FastAPI(title="合同风险条款审查台", version="1.0.0")
+app = FastAPI(title="合同风险条款审查台", version="1.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -21,6 +23,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(CitationError)
+async def citation_error_handler(request: Request, exc: CitationError) -> JSONResponse:
+    """候选集业务拒绝统一结构化返回；案例详情中断用 503 表达“暂时不可读”。"""
+    status_code = 503 if isinstance(exc, CaseDetailUnavailable) else 400
+    return JSONResponse(
+        status_code=status_code,
+        content={"ok": False, "code": exc.code, "message": exc.message, "details": exc.details},
+    )
 
 @app.get("/api/health")
 def health() -> dict[str, object]:
